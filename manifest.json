@@ -1,0 +1,1 @@
+{ "name": "JARVIS Personal Assistant", "short\_name": "JARVIS", "start\_url": "./index.html", "display": "standalone", "background\_color": "#0b0f19", "theme\_color": "#00d2ff", "icons": [ { "src": "https://cdn-icons-png.flaticon.com/512/4712/4712109.png", "sizes": "512x512", "type": "image/png" } ] }
