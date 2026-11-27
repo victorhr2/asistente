@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>JARVIS Assistant</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#00d2ff">
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --cyan: #00e5ff;
+      --cyan-dim: rgba(0, 229, 255, 0.15);
+      --text: #f3f4f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 1.2rem; border-bottom: 1px solid #1f2937; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-size: 1.1rem; font-weight: 700; letter-spacing: 2px; color: var(--cyan); text-shadow: 0 0 10px rgba(0,229,255,0.4); }
+    .status-badge { font-size: 0.75rem; background: var(--cyan-dim); color: var(--cyan); padding: 4px 10px; border-radius: 20px; border: 1px solid var(--cyan); }
+    
+    main { flex: 1; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.5rem; max-width: 900px; margin: 0 auto; width: 100%; }
+    
+    .hud-circle-container { display: flex; justify-content: center; align-items: center; padding: 2rem 0; }
+    .hud-circle {
+      width: 140px; height: 140px; border-radius: 50%;
+      border: 2px dashed var(--cyan); display: flex; flex-direction: column; justify-content: center; align-items: center;
+      background: radial-gradient(circle, rgba(0,229,255,0.2) 0%, rgba(9,13,22,0) 70%);
+      cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .hud-circle.active { border-style: solid; box-shadow: 0 0 25px var(--cyan); transform: scale(1.05); }
+    .hud-circle span { font-size: 0.8rem; font-weight: 600; letter-spacing: 1px; color: var(--cyan); margin-top: 6px; }
+
+    .chat-box { flex: 1; background: var(--panel); border: 1px solid #1f2937; border-radius: 12px; padding: 1rem; overflow-y: auto; max-height: 380px; display: flex; flex-direction: column; gap: 0.8rem; }
+    .msg { padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.92rem; line-height: 1.4; max-width: 85%; }
+    .msg.user { align-self: flex-end; background: #1e3a8a; color: #fff; }
+    .msg.bot { align-self: flex-start; background: #1f2937; border-left: 3px solid var(--cyan); }
+    
+    .input-bar { display: flex; gap: 0.5rem; }
+    input[type="text"] { flex: 1; padding: 0.85rem; background: var(--panel); border: 1px solid #374151; border-radius: 8px; color: #fff; font-size: 1rem; }
+    button.send-btn { background: var(--cyan); color: #090d16; font-weight: 700; border: none; padding: 0 1.2rem; border-radius: 8px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">SYSTEM // JARVIS</div>
+    <div class="status-badge" id="status">ONLINE · EN ESPERA</div>
+  </header>
+
+  <main>
+    <div class="hud-circle-container">
+      <div class="hud-circle" id="micBtn" onclick="toggleEscucha()">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="23"></line>
+        </svg>
+        <span id="micLabel">TOCAR / HABLAR</span>
+      </div>
+    </div>
+
+    <div class="chat-box" id="chat">
+      <div class="msg bot">Sistema inicializado, señor. Micrófono y módulo táctil en línea. ¿En qué le puedo asistir?</div>
+    </div>
+
+    <div class="input-bar">
+      <input type="text" id="textInput" placeholder="Escribe o habla..." onkeydown="if(event.key==='Enter') enviarMensaje()">
+      <button class="send-btn" onclick="enviarMensaje()">ENVIAR</button>
+    </div>
+  </main>
+
+  <script>
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let escuchando = false;
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'es-CL';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        escuchando = true;
+        document.getElementById('micBtn').classList.add('active');
+        document.getElementById('micLabel').innerText = "ESCUCHANDO...";
+        document.getElementById('status').innerText = "PROCESANDO VOZ...";
+      };
+
+      recognition.onresult = (event) => {
+        const texto = event.results[0][0].transcript;
+        procesarConsulta(texto, true);
+      };
+
+      recognition.onend = () => {
+        escuchando = false;
+        document.getElementById('micBtn').classList.remove('active');
+        document.getElementById('micLabel').innerText = "TOCAR / HABLAR";
+        document.getElementById('status').innerText = "ONLINE · EN ESPERA";
+      };
+    }
+
+    function toggleEscucha() {
+      if (!recognition) {
+        alert("Tu navegador no soporta reconocimiento de voz nativo. Puedes usar el teclado.");
+        return;
+      }
+      if (escuchando) recognition.stop();
+      else recognition.start();
+    }
+
+    function responderPorVoz(texto) {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(texto);
+        utterance.lang = 'es-ES';
+        utterance.rate = 1.05;
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    function procesarConsulta(texto, responderHablado = false) {
+      agregarMensaje(texto, 'user');
+      
+      // Lógica de respuesta inteligente local (ampliable con API de IA)
+      let respuesta = "Entendido, señor. Analizando la solicitud en el sistema.";
+      const t = texto.toLowerCase();
+
+      if (t.includes("hola") || t.includes("buenos días")) {
+        respuesta = "Buen día, señor Huaiquian. Todos los sistemas están operando con normalidad.";
+      } else if (t.includes("quién eres") || t.includes("que eres")) {
+        respuesta = "Soy su asistente técnico y operativo JARVIS, configurado para optimizar sus proyectos legales, código y tareas diarias.";
+      } else if (t.includes("hora") || t.includes("fecha")) {
+        respuesta = `La fecha actual es ${new Date().toLocaleDateString('es-CL')} y son las ${new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute:'2-digit'})}.`;
+      }
+
+      setTimeout(() => {
+        agregarMensaje(respuesta, 'bot');
+        if (responderHablado) responderPorVoz(respuesta);
+      }, 500);
+    }
+
+    function agregarMensaje(texto, remitente) {
+      const chat = document.getElementById('chat');
+      const div = document.createElement('div');
+      div.className = `msg ${remitente}`;
+      div.innerText = texto;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function enviarMensaje() {
+      const input = document.getElementById('textInput');
+      if (input.value.trim()) {
+        procesarConsulta(input.value.trim(), false);
+        input.value = '';
+      }
+    }
+  </script>
+</body>
+</html>
